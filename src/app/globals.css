@@ -1,26 +1,170 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Tema por atributo: <html data-theme="dark|light"> */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Tokens de cor: as utilidades (bg-surface, text-fg-2, border-line...) leem estas variáveis. */
+@theme {
+  --color-app: var(--t-app);
+  --color-canvas: var(--t-canvas);
+  --color-surface: var(--t-surface);
+  --color-raised: var(--t-raised);
+  --color-hover: var(--t-hover);
+  --color-active: var(--t-active);
+  --color-line: var(--t-line);
+  --color-line-strong: var(--t-line-strong);
+  --color-fg: var(--t-fg);
+  --color-fg-2: var(--t-fg-2);
+  --color-fg-3: var(--t-fg-3);
+  --color-fg-4: var(--t-fg-4);
+  --color-accent: var(--t-accent);
+  --color-accent-hover: var(--t-accent-hover);
+  --color-accent-soft: var(--t-accent-soft);
+  --color-up: var(--t-up);
+  --color-down: var(--t-down);
+  --color-warn: var(--t-warn);
+  --color-warn-soft: var(--t-warn-soft);
 }
 
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --t-app: #050506;
+  --t-canvas: #000000;
+  --t-surface: rgba(20, 20, 23, 0.66);
+  --t-raised: rgba(255, 255, 255, 0.04);
+  --t-hover: rgba(255, 255, 255, 0.065);
+  --t-active: rgba(76, 141, 255, 0.16);
+  --t-line: rgba(255, 255, 255, 0.08);
+  --t-line-strong: rgba(255, 255, 255, 0.14);
+  --t-fg: #ececee;
+  --t-fg-2: #b9b9bf;
+  --t-fg-3: #8b8b93;
+  --t-fg-4: #5d5d64;
+  --t-accent: #4c8dff;
+  --t-accent-hover: #6aa0ff;
+  --t-accent-soft: rgba(76, 141, 255, 0.15);
+  --t-up: #22ab94;
+  --t-down: #f23645;
+  --t-warn: #e6b450;
+  --t-warn-soft: rgba(230, 180, 80, 0.1);
+  --glass-bg: rgba(22, 22, 25, 0.62);
+  --glass-strong: rgba(20, 20, 23, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.05);
+  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset, 0 18px 50px -12px rgba(0, 0, 0, 0.8);
+  --app-glow-1: rgba(255, 255, 255, 0.03);
+  --app-glow-2: rgba(76, 141, 255, 0.035);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --t-app: #e9edf3;
+  --t-canvas: #ffffff;
+  --t-surface: rgba(255, 255, 255, 0.62);
+  --t-raised: rgba(15, 23, 42, 0.035);
+  --t-hover: rgba(15, 23, 42, 0.05);
+  --t-active: rgba(37, 99, 235, 0.1);
+  --t-line: rgba(15, 23, 42, 0.08);
+  --t-line-strong: rgba(15, 23, 42, 0.15);
+  --t-fg: #0f172a;
+  --t-fg-2: #334155;
+  --t-fg-3: #64748b;
+  --t-fg-4: #a0aab8;
+  --t-accent: #2563eb;
+  --t-accent-hover: #1d4ed8;
+  --t-accent-soft: rgba(37, 99, 235, 0.1);
+  --t-up: #089981;
+  --t-down: #e5293a;
+  --t-warn: #a86b00;
+  --t-warn-soft: rgba(217, 150, 20, 0.12);
+  --glass-bg: rgba(255, 255, 255, 0.6);
+  --glass-strong: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(15, 23, 42, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.8) inset, 0 18px 50px -14px rgba(15, 23, 42, 0.22);
+  --app-glow-1: rgba(37, 99, 235, 0.1);
+  --app-glow-2: rgba(8, 153, 129, 0.07);
+}
+
+/* Vidro: painéis translúcidos com desfoque do que está atrás. */
+@utility glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+@utility glass-strong {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--t-app);
+  color: var(--t-fg-2);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Fundo do app: brilho sutil que dá profundidade ao vidro. */
+.app-bg {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, var(--app-glow-1), transparent 60%),
+    radial-gradient(900px 500px at 100% 110%, var(--app-glow-2), transparent 60%),
+    var(--t-app);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+/* Legenda sobre o gráfico: contorno na cor do fundo para ler por cima das linhas */
+.legend-halo {
+  text-shadow:
+    0 0 4px var(--t-canvas),
+    0 0 2px var(--t-canvas),
+    0 0 1px var(--t-canvas);
+}
+
+/* Barras de rolagem discretas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-line-strong) transparent;
+}
+
+/* Troca de tema sem piscar transições */
+.theme-switching * {
+  transition: none !important;
+}
+
+/* Cursores dos desenhos: sobrepõem o cursor do gráfico */
+.drawing-place,
+.drawing-place * {
+  cursor: crosshair !important;
+}
+.drawing-hover,
+.drawing-hover * {
+  cursor: pointer !important;
+}
+.drawing-handle,
+.drawing-handle * {
+  cursor: move !important;
+}
+.drawing-drag,
+.drawing-drag * {
+  cursor: grabbing !important;
 }

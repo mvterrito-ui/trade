@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Trade
 
-## Getting Started
+Gráficos estilo TradingView para uso pessoal (2 usuários): BTC e outros ativos, EMAs, RSI,
+RSI Levels, desenhos, alertas por e-mail e Bitcoin x M2 global.
 
-First, run the development server:
+## Rodar no computador
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run db:setup                         # cria as tabelas no Postgres do .env.local
+npm run user -- email@exemplo.com "Nome" # cria/atualiza usuário (senha pedida no terminal)
+npm run dev                              # http://localhost:3010
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Produção (Vercel + Neon)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Variáveis na Vercel (Settings → Environment Variables):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variável        | O que é                                                          |
+| --------------- | ---------------------------------------------------------------- |
+| `DATABASE_URL`  | Criada pela integração do Neon (endereço com `-pooler`)          |
+| `SESSION_SECRET`| Chave do cookie de login: `openssl rand -base64 32`              |
+| `CRON_SECRET`   | Chave do agendador de alertas: `openssl rand -hex 32`            |
+| `SMTP_URL`      | Opcional, para e-mail dos alertas (ver `src/lib/server/email.ts`) |
+| `EMAIL_FROM`    | Opcional, remetente dos e-mails                                  |
 
-## Learn More
+Não defina `ALERTS_LOOP` na Vercel. Os alertas são checados por um agendador externo
+(cron-job.org, a cada minuto) chamando `GET /api/cron/alerts` com o cabeçalho
+`Authorization: Bearer <CRON_SECRET>`.
 
-To learn more about Next.js, take a look at the following resources:
+Banco de produção: coloque `DATABASE_URL=...` do Neon em `.env.production.local`
+(fica fora do git) e rode:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run db:setup:prod
+npm run user:prod -- email@exemplo.com "Nome"
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+As funções rodam em São Paulo (`gru1`, ver `vercel.json`); crie o banco Neon em
+`aws-sa-east-1` para ficar perto.
