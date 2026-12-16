@@ -25,6 +25,7 @@ import { Icon } from "./Icons";
 import { apiDrawingStore } from "@/lib/drawings/store";
 import { BandPrimitive } from "@/lib/rsiBand";
 import { RsiLevelBandsPrimitive, bandStyle } from "@/lib/rsiLevelBands";
+import { CountdownPrimitive, currentBar, formatRemaining } from "@/lib/countdown";
 import { setDrawingTheme } from "@/lib/drawings/controller";
 import type { Drawing, ToolId } from "@/lib/drawings/types";
 
@@ -55,6 +56,15 @@ const fmt2 = (n: number | null | undefined, d = 2) =>
 
 type SavedView = { time?: { from: number; to: number }; price?: { from: number; to: number } };
 const PANES_KEY = "trade:panes";
+const RSI_SCALE_KEY = "trade:rsi-scale"; // esticar/encolher o eixo do RSI (vale para todos os gráficos)
+
+/** Texto preto ou branco, o que for mais legível sobre a cor de fundo (#rrggbb). */
+function contrastText(bg: string): string {
+  const n = parseInt(bg.replace("#", "").slice(0, 6), 16);
+  if (Number.isNaN(n)) return "#ffffff";
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#0b0c0e" : "#ffffff";
+}
 
 function readJson<T>(key: string): T | null {
   try {
@@ -224,6 +234,19 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
     };
     bandsRef.current = () => refreshBands(true);
 
+    // Relógio: quanto falta para o candle atual fechar, abaixo da etiqueta do preço.
+    const countdown = new CountdownPrimitive(Math.round(11 * 1.55));
+    candles.attachPrimitive(countdown);
+    const tickCountdown = () => {
+      const last = data[data.length - 1];
+      const now = Date.now() / 1000;
+      const cur = last ? currentBar(info.id, interval, now) : null;
+      if (!last || !cur || cur.label !== last.time || cur.end <= now) return countdown.set(null);
+      const color = last.close >= last.open ? pal.up : pal.down;
+      countdown.set({ price: last.close, text: formatRemaining(cur.end - now), color, textColor: contrastText(color) });
+    };
+    const clock = setInterval(tickCountdown, 1000);
+
     // Desenhos (linhas, Fibonacci, régua...) por cima do painel de preço, salvos por ativo.
     const drawings = new DrawingController(chart, candles, el, () => data, apiDrawingStore, info.id, {
       onToolDone: () => cbRef.current.onToolDone(),
@@ -266,6 +289,7 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
       rsiSeries.setData(toPoints(times, rsiVals) as { time: UTCTimestamp; value: number }[]);
       rsiMaSeries.setData(toPoints(times, rsiMaVals) as { time: UTCTimestamp; value: number }[]);
       refreshBands(true);
+      tickCountdown();
       if (data.length) {
         setLegend(legendAt(data.length - 1));
         onPriceRef.current?.(data[data.length - 1].close);
@@ -286,6 +310,7 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
       if (rsiVals[i] !== null) rsiSeries.update({ time: t, value: rsiVals[i] as number });
       if (rsiMaVals[i] !== null) rsiMaSeries.update({ time: t, value: rsiMaVals[i] as number });
       refreshBands();
+      tickCountdown();
       if (!hovering) setLegend(legendAt(i));
       onPriceRef.current?.(c.close);
     };
@@ -309,6 +334,11 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
         candles.priceScale().setAutoScale(false);
         candles.priceScale().setVisibleRange(saved.price);
       }
+      const rsiSaved = readJson<{ from: number; to: number }>(RSI_SCALE_KEY);
+      if (rsiSaved) {
+        rsiSeries.priceScale().setAutoScale(false);
+        rsiSeries.priceScale().setVisibleRange(rsiSaved);
+      }
       requestAnimationFrame(placeRsiLegend);
     };
 
@@ -325,6 +355,11 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
           price: ps.options().autoScale ? undefined : (ps.getVisibleRange() ?? undefined),
         };
         localStorage.setItem(viewKey, JSON.stringify(view));
+        // eixo do RSI: guarda se o usuário esticou/encolheu; duplo clique no eixo volta ao padrão
+        const rs = rsiSeries.priceScale();
+        const rsiRange = rs.options().autoScale ? null : rs.getVisibleRange();
+        if (rsiRange) localStorage.setItem(RSI_SCALE_KEY, JSON.stringify({ from: rsiRange.from, to: rsiRange.to }));
+        else localStorage.removeItem(RSI_SCALE_KEY);
         const panes = chart.panes();
         if (panes.length > 1) localStorage.setItem(PANES_KEY, JSON.stringify([panes[0].getHeight(), panes[1].getHeight()]));
         placeRsiLegend();
@@ -355,6 +390,7 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
     return () => {
       cancelled = true;
       clearTimeout(saveTimer);
+      clearInterval(clock);
       el.removeEventListener("pointerup", saveView);
       el.removeEventListener("wheel", saveView);
       el.removeEventListener("dblclick", saveView);

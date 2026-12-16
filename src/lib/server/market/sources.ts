@@ -28,8 +28,11 @@ export async function binanceKlines(symbol: string, interval: Interval): Promise
 }
 
 export function binanceTicker(symbol: string): Promise<{ price: number; changePct: number }> {
-  return cached(`binance:ticker:${symbol}`, 10_000, async () => {
-    const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${symbol}`, { cache: "no-store" });
+  return cached(`binance:ticker-day:${symbol}`, 10_000, async () => {
+    // Dia de negociação em UTC (como o TradingView), não as últimas 24 horas.
+    const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/tradingDay?symbol=${symbol}&timeZone=0`, {
+      cache: "no-store",
+    });
     if (!res.ok) throw new Error(`Binance ${res.status}`);
     const t = (await res.json()) as { lastPrice: string; priceChangePercent: string };
     return { price: +t.lastPrice, changePct: +t.priceChangePercent };
@@ -141,10 +144,47 @@ async function yahooRaw(ticker: string, yi: string, range: string): Promise<RawC
 export async function nasdaqFutures(interval: Interval): Promise<RawCandle[]> {
   const plan = YAHOO_PLAN[interval];
   if (!plan) throw new Error("timeframe não suportado");
+  if (interval === "1d") return last(await nasdaqDaily());
   const rows = await yahooRaw("NQ=F", plan.yi, plan.range);
   // A Yahoo marca o candle em formação com o horário atual (ex.: 18:50 num gráfico de 1h).
   // Alinhar ao início do período evita um candle a mais.
   return last(aggregate(rows, interval));
+}
+
+// Diferença (segundos) entre Nova York e UTC no instante t (−5 h no inverno, −4 h no verão).
+const nyFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+});
+const nyOffsets = new Map<number, number>();
+function nyOffset(t: number): number {
+  const key = Math.floor(t / 3600);
+  let off = nyOffsets.get(key);
+  if (off === undefined) {
+    const p = Object.fromEntries(nyFmt.formatToParts(new Date(key * 3600_000)).map((x) => [x.type, x.value]));
+    off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour) / 1000 - key * 3600;
+    nyOffsets.set(key, off);
+  }
+  return off;
+}
+
+/**
+ * Diário do NQ por sessão da CME (18h–17h de Nova York, como no TradingView), montado com os
+ * candles de 1 hora. O diário pronto da Yahoo traz fechamentos errados nos futuros.
+ * Cada sessão fica marcada no dia em que termina; antes dos 2 anos do horário, usa o diário da Yahoo.
+ */
+async function nasdaqDaily(): Promise<RawCandle[]> {
+  const [hourly, daily] = await Promise.all([yahooRaw("NQ=F", "1h", "730d"), yahooRaw("NQ=F", "1d", "10y")]);
+  // 17h em NY vira meia-noite do dia seguinte: a sessão cai inteira num dia "UTC".
+  const shifted = hourly.map((c) => ({ ...c, time: c.time + nyOffset(c.time) + 7 * 3600 }));
+  const sessions = aggregate(shifted, "1d").slice(1); // a primeira pode estar incompleta
+  const first = sessions[0]?.time ?? Infinity;
+  const older = aggregate(daily, "1d").filter((c) => c.time < first);
+  return [...older, ...sessions];
 }
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import type { Interval } from "@/lib/binance";
 import "server-only";
 import { isSymbolId, SYMBOLS, type SymbolId } from "@/lib/symbols";
 import { binanceKlines, binanceTicker, bitstampCandles, btcOverNasdaq, cryptoMetric, nasdaqFutures } from "./sources";
-import { pointsToCandles, type RawCandle } from "./types";
+import { aggregate, pointsToCandles, type RawCandle } from "./types";
 import { globalM2 } from "./m2";
 
 export function candlesFor(symbol: SymbolId, interval: Interval): Promise<RawCandle[]> {
@@ -43,26 +43,21 @@ export async function quoteFor(symbol: SymbolId): Promise<Quote> {
     }
     if (symbol === "BTC/M2") {
       const m = await candlesFor(symbol, "1M");
-      const lastC = m[m.length - 1];
-      const prev = m[m.length - 2];
-      if (!lastC) return { symbol, price: null, changePct: null };
-      return { symbol, price: lastC.close, changePct: prev ? ((lastC.close - prev.close) / prev.close) * 100 : null };
+      return vsPrevious(symbol, m);
     }
-    if (symbol === "NQ1!") {
-      // Futuros: variação contra o fechamento do pregão anterior.
-      const daily = await candlesFor(symbol, "1d");
-      const lastC = daily[daily.length - 1];
-      const prev = daily[daily.length - 2];
-      if (!lastC) return { symbol, price: null, changePct: null };
-      return { symbol, price: lastC.close, changePct: prev ? ((lastC.close - prev.close) / prev.close) * 100 : null };
-    }
-    // Cripto (24h): último valor da hora contra o de 24 horas antes.
-    const hourly = await candlesFor(symbol, "1h");
-    const lastC = hourly[hourly.length - 1];
-    if (!lastC) return { symbol, price: null, changePct: null };
-    const ref = [...hourly].reverse().find((c) => c.time <= lastC.time - 86400);
-    return { symbol, price: lastC.close, changePct: ref ? ((lastC.close - ref.close) / ref.close) * 100 : null };
+    // Demais: último preço contra o fechamento do candle diário anterior, como no TradingView.
+    // NQ: sessão da CME (fecha às 17h de Nova York). Cripto: dia UTC, montado com o horário
+    // para incluir o dia em andamento (o diário da CoinMarketCap só traz dias fechados).
+    if (symbol === "NQ1!" || symbol === "BTC/NQ") return vsPrevious(symbol, await candlesFor(symbol, "1d"));
+    return vsPrevious(symbol, aggregate(await candlesFor(symbol, "1h"), "1d"));
   } catch {
     return { symbol, price: null, changePct: null };
   }
+}
+
+function vsPrevious(symbol: SymbolId, candles: RawCandle[]): Quote {
+  const lastC = candles[candles.length - 1];
+  const prev = candles[candles.length - 2];
+  if (!lastC) return { symbol, price: null, changePct: null };
+  return { symbol, price: lastC.close, changePct: prev ? ((lastC.close - prev.close) / prev.close) * 100 : null };
 }
