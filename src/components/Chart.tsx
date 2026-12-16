@@ -9,6 +9,7 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  type AutoscaleInfo,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -188,8 +189,17 @@ export default function Chart({ info, interval, theme, tool, magnet, rsiLevels, 
       }),
     );
 
-    // Painel 1: RSI 14 + média do RSI (SMA 14), escala fixa 0–100 como no TradingView.
-    const rsiScale = () => ({ priceRange: { minValue: 0, maxValue: 100 } });
+    // Painel 1: RSI 14 + média do RSI (SMA 14). A escala mostra de 20 a 80, onde o RSI passa a
+    // maior parte do tempo, e só se abre até 0 ou 100 quando a linha visível chega lá.
+    const rsiScale = (base: () => AutoscaleInfo | null): AutoscaleInfo => {
+      const r = base()?.priceRange;
+      return {
+        priceRange: {
+          minValue: Math.max(0, Math.min(20, r?.minValue ?? 20)),
+          maxValue: Math.min(100, Math.max(80, r?.maxValue ?? 80)),
+        },
+      };
+    };
     const rsiFormat = { type: "custom" as const, minMove: 0.01, formatter: (p: number) => (p < -1e-9 ? "" : fmt2(Math.max(p, 0))) };
     const rsiSeries = chart.addSeries(
       LineSeries,
